@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>FPV GROUND STATION</title>
+  <title>CENTINELA — Estación Individual</title>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
   <style>
     * { margin: 0; padding: 0; box-sizing: border-box; }
@@ -183,16 +183,50 @@
       z-index: 5;
     }
     @keyframes scan { from{top:0} to{top:100%} }
+    /* Controles (grabación) */
+    .controls {
+      position: absolute;
+      bottom: 16px; left: 16px;
+      z-index: 25;
+      display: flex;
+      gap: 10px;
+      align-items: center;
+    }
+    .cbtn {
+      font-family: 'Courier New', monospace;
+      font-size: 0.65rem;
+      letter-spacing: 2px;
+      border: 1px solid #00aa28;
+      background: rgba(0,0,0,0.6);
+      color: #00aa28;
+      padding: 9px 14px;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+    .cbtn:hover { background: #00aa28; color: #000; }
+    .cbtn.rec-on { border-color: #ff3333; color: #ff3333; animation: blink 1s infinite; }
+    .cbtn.link { border-color: #005510; color: #005510; }
+    .cbtn.link:hover { background: #005510; color: #000; }
+    .rec-indicator {
+      display: none;
+      align-items: center;
+      gap: 7px;
+      font-size: 0.65rem;
+      color: #ff3333;
+      letter-spacing: 1px;
+    }
+    .rec-indicator.on { display: flex; }
+    .rec-indicator .rdot { width: 9px; height: 9px; border-radius: 50%; background: #ff3333; animation: blink 1s infinite; }
   </style>
 </head>
 <body>
 
 <div id="waitScreen">
-  <div class="wait-title">🖥 GROUND STATION</div>
-  <div class="wait-sub">ESTACIÓN DE TIERRA</div>
+  <div class="wait-title">🖥 CENTINELA</div>
+  <div class="wait-sub">ESTACIÓN INDIVIDUAL</div>
   <div class="wait-room" id="waitRoom">ROOM: ------</div>
   <div class="spinner"></div>
-  <div class="wait-status" id="waitStatus">ESPERANDO SEÑAL DEL DRONE...</div>
+  <div class="wait-status" id="waitStatus">ESPERANDO SEÑAL DE LA UNIDAD...</div>
 </div>
 
 <video id="videoEl" autoplay playsinline></video>
@@ -200,9 +234,16 @@
 <div class="ch-v"></div>
 <div class="scan-line"></div>
 
+<!-- Controles de grabación -->
+<div class="controls">
+  <button class="cbtn" id="recBtn" onclick="toggleRec()">● GRABAR</button>
+  <div class="rec-indicator" id="recInd"><span class="rdot"></span><span id="recTime">00:00</span></div>
+  <a class="cbtn link" href="central.html">◄ CENTRAL</a>
+</div>
+
 <!-- HUD -->
 <div class="hud">
-  <div class="hud-title">◈ FPV GROUND STATION ◈</div>
+  <div class="hud-title">◈ CENTINELA · ESTACIÓN ◈</div>
   <div class="hud-row">
     <span class="hud-label">LAT</span>
     <span class="hud-val" id="vLat">---</span>
@@ -278,6 +319,11 @@
   let sessionInterval = null;
   let lastGpsPos = null;
   let isLive = false;
+  let remoteStream = null;
+  let mediaRecorder = null;
+  let recChunks = [];
+  let recStart = null;
+  let recTimer = null;
 
   // ── Mapa Leaflet ──────────────────────────────────────────
   function initMap() {
@@ -355,6 +401,7 @@
       if (videoEl.srcObject !== e.streams[0]) {
         videoEl.srcObject = e.streams[0];
       }
+      remoteStream = e.streams[0];
       document.getElementById('waitScreen').style.display = 'none';
       setLive(true);
       if (!sessionStart) startSessionTimer();
@@ -440,6 +487,50 @@
       batEl.textContent = b.pct + '%';
       batEl.className = 'hud-val' + (b.pct < 20 ? ' warn' : '') + (b.pct < 10 ? ' error' : '');
     });
+  }
+
+  // ── Grabación de video ─────────────────────────────────────
+  function toggleRec() {
+    if (mediaRecorder && mediaRecorder.state === 'recording') { stopRec(); return; }
+    if (!remoteStream) { alert('No hay video en vivo para grabar.'); return; }
+    recChunks = [];
+    let mime = 'video/webm;codecs=vp9';
+    if (!MediaRecorder.isTypeSupported(mime)) mime = 'video/webm;codecs=vp8';
+    if (!MediaRecorder.isTypeSupported(mime)) mime = 'video/webm';
+    try {
+      mediaRecorder = new MediaRecorder(remoteStream, { mimeType: mime });
+    } catch (e) { alert('Grabación no soportada en este navegador.'); return; }
+    mediaRecorder.ondataavailable = (ev) => { if (ev.data.size) recChunks.push(ev.data); };
+    mediaRecorder.onstop = saveRec;
+    mediaRecorder.start(1000);
+    recStart = Date.now();
+    document.getElementById('recBtn').classList.add('rec-on');
+    document.getElementById('recBtn').textContent = '■ DETENER';
+    document.getElementById('recInd').classList.add('on');
+    recTimer = setInterval(() => {
+      const s = Math.floor((Date.now() - recStart) / 1000);
+      const m = String(Math.floor(s / 60)).padStart(2, '0');
+      document.getElementById('recTime').textContent = m + ':' + String(s % 60).padStart(2, '0');
+    }, 500);
+  }
+
+  function stopRec() {
+    if (mediaRecorder && mediaRecorder.state === 'recording') mediaRecorder.stop();
+    clearInterval(recTimer);
+    document.getElementById('recBtn').classList.remove('rec-on');
+    document.getElementById('recBtn').textContent = '● GRABAR';
+    document.getElementById('recInd').classList.remove('on');
+  }
+
+  function saveRec() {
+    const blob = new Blob(recChunks, { type: 'video/webm' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+    a.href = url;
+    a.download = 'CENTINELA_' + ROOM_ID + '_' + stamp + '.webm';
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
   }
 
   // ── Init ───────────────────────────────────────────────────

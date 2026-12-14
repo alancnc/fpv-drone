@@ -1,0 +1,715 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>CENTINELA — Central de Monitoreo</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    :root { --neon: #00ff41; --dim: #00aa28; --dark: #005510; --red: #ff3333; }
+    body {
+      background: #000;
+      color: var(--neon);
+      font-family: 'Courier New', monospace;
+      height: 100vh;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+    /* ── Topbar ── */
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 16px;
+      border-bottom: 1px solid #003308;
+      background: linear-gradient(to bottom, rgba(0,255,65,0.06), transparent);
+      flex-shrink: 0;
+    }
+    .brand {
+      font-size: 1.1rem;
+      letter-spacing: 6px;
+      text-shadow: 0 0 12px var(--neon);
+    }
+    .brand small {
+      display: block;
+      font-size: 0.5rem;
+      letter-spacing: 3px;
+      color: var(--dim);
+    }
+    .topbar-right {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+    .user-chip {
+      font-size: 0.65rem;
+      letter-spacing: 1px;
+      color: var(--dim);
+    }
+    .user-chip .badge {
+      color: #ffaa00;
+      border: 1px solid #ffaa00;
+      padding: 1px 6px;
+      border-radius: 3px;
+      font-size: 0.6rem;
+    }
+    .tbtn {
+      font-family: 'Courier New', monospace;
+      font-size: 0.65rem;
+      letter-spacing: 2px;
+      border: 1px solid var(--dim);
+      background: transparent;
+      color: var(--dim);
+      padding: 7px 12px;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+    .tbtn:hover { background: var(--dim); color: #000; }
+    .tbtn.primary { border-color: var(--neon); color: var(--neon); }
+    .tbtn.primary:hover { background: var(--neon); color: #000; box-shadow: 0 0 14px var(--neon); }
+    /* ── Layout ── */
+    .main {
+      flex: 1;
+      display: flex;
+      min-height: 0;
+    }
+    .grid-wrap {
+      flex: 1;
+      overflow-y: auto;
+      padding: 14px;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+      gap: 14px;
+    }
+    /* ── Unit tile ── */
+    .tile {
+      position: relative;
+      aspect-ratio: 16/9;
+      background: #020602;
+      border: 1px solid #003308;
+      overflow: hidden;
+    }
+    .tile.live { border-color: var(--neon); box-shadow: 0 0 14px rgba(0,255,65,0.25); }
+    .tile video {
+      width: 100%; height: 100%;
+      object-fit: cover;
+      background: #000;
+    }
+    .tile-head {
+      position: absolute;
+      top: 0; left: 0; right: 0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 7px 9px;
+      background: linear-gradient(to bottom, rgba(0,0,0,0.85), transparent);
+      z-index: 3;
+    }
+    .tile-name {
+      font-size: 0.72rem;
+      letter-spacing: 2px;
+      text-shadow: 0 0 6px var(--neon);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 60%;
+    }
+    .tile-live {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 0.58rem;
+      letter-spacing: 1px;
+    }
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--red); }
+    .dot.on { background: var(--neon); box-shadow: 0 0 8px var(--neon); animation: blink 1s infinite; }
+    @keyframes blink { 0%,100%{opacity:1} 50%{opacity:0.3} }
+    .tile-stats {
+      position: absolute;
+      bottom: 0; left: 0; right: 0;
+      display: flex;
+      gap: 12px;
+      padding: 7px 9px;
+      background: linear-gradient(to top, rgba(0,0,0,0.85), transparent);
+      font-size: 0.58rem;
+      z-index: 3;
+    }
+    .tile-stats b { color: var(--dark); font-weight: normal; letter-spacing: 1px; }
+    .tile-stats span { color: var(--neon); }
+    .tile-actions {
+      position: absolute;
+      top: 32px; right: 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      z-index: 4;
+      opacity: 0;
+      transition: opacity 0.15s;
+    }
+    .tile:hover .tile-actions { opacity: 1; }
+    .act {
+      width: 30px; height: 30px;
+      border: 1px solid var(--dim);
+      background: rgba(0,0,0,0.6);
+      color: var(--dim);
+      cursor: pointer;
+      font-size: 0.7rem;
+      display: flex; align-items: center; justify-content: center;
+    }
+    .act:hover { background: var(--dim); color: #000; }
+    .act.rec-on { border-color: var(--red); color: var(--red); animation: blink 1s infinite; }
+    .tile-offline {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      color: var(--dark);
+      font-size: 0.65rem;
+      letter-spacing: 2px;
+      z-index: 2;
+    }
+    .mini-spin {
+      width: 26px; height: 26px;
+      border: 2px solid #002208;
+      border-top-color: var(--dim);
+      border-radius: 50%;
+      animation: spin 1s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .rec-time {
+      position: absolute;
+      top: 8px; left: 50%; transform: translateX(-50%);
+      background: rgba(255,51,51,0.15);
+      border: 1px solid var(--red);
+      color: var(--red);
+      font-size: 0.58rem;
+      padding: 2px 8px;
+      letter-spacing: 1px;
+      z-index: 5;
+      display: none;
+    }
+    /* ── Map panel ── */
+    .map-panel {
+      width: 360px;
+      flex-shrink: 0;
+      border-left: 1px solid #003308;
+      display: flex;
+      flex-direction: column;
+    }
+    .map-head {
+      padding: 8px 12px;
+      font-size: 0.62rem;
+      letter-spacing: 3px;
+      color: var(--dim);
+      border-bottom: 1px solid #003308;
+      display: flex; justify-content: space-between; align-items: center;
+    }
+    #map { flex: 1; background: #000; }
+    .map-foot {
+      padding: 8px 12px;
+      border-top: 1px solid #003308;
+      font-size: 0.58rem;
+      color: var(--dark);
+      max-height: 120px;
+      overflow-y: auto;
+    }
+    .unit-row {
+      display: flex; align-items: center; gap: 7px;
+      padding: 3px 0;
+    }
+    .unit-row .sw { width: 9px; height: 9px; border-radius: 2px; flex-shrink: 0; }
+    .unit-row .nm { color: var(--neon); letter-spacing: 1px; flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .unit-row .st { color: var(--dark); }
+    /* ── Empty ── */
+    .empty {
+      grid-column: 1/-1;
+      text-align: center;
+      padding: 60px 20px;
+      color: var(--dark);
+    }
+    .empty h2 { font-size: 1rem; letter-spacing: 3px; color: var(--dim); margin-bottom: 10px; }
+    .empty p { font-size: 0.7rem; line-height: 1.6; }
+    /* ── Modal ── */
+    .modal-bg {
+      position: fixed; inset: 0;
+      background: rgba(0,0,0,0.85);
+      display: none;
+      align-items: center; justify-content: center;
+      z-index: 100;
+    }
+    .modal-bg.show { display: flex; }
+    .modal {
+      border: 2px solid var(--neon);
+      background: #000;
+      padding: 26px;
+      width: 90%; max-width: 400px;
+      box-shadow: 0 0 30px rgba(0,255,65,0.3);
+    }
+    .modal h3 { font-size: 0.9rem; letter-spacing: 3px; margin-bottom: 18px; }
+    .modal label { display: block; font-size: 0.6rem; letter-spacing: 2px; color: var(--dark); margin: 14px 0 6px; }
+    .modal input {
+      width: 100%; padding: 11px;
+      background: #000; border: 1px solid var(--dim); color: var(--neon);
+      font-family: 'Courier New', monospace; font-size: 0.9rem; outline: none;
+      text-transform: uppercase;
+    }
+    .modal input.lower { text-transform: none; }
+    .modal input:focus { border-color: var(--neon); }
+    .modal-actions { display: flex; gap: 10px; margin-top: 22px; }
+    .modal-actions .tbtn { flex: 1; padding: 11px; }
+    .hint { font-size: 0.58rem; color: var(--dark); margin-top: 6px; line-height: 1.5; }
+    .link-box {
+      margin-top: 10px; padding: 10px;
+      border: 1px dashed var(--dim);
+      font-size: 0.6rem; color: var(--neon);
+      word-break: break-all; line-height: 1.5;
+    }
+    @media (max-width: 760px) {
+      .map-panel { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <div class="topbar">
+    <div class="brand">CENTINELA<small>CENTRAL DE MONITOREO</small></div>
+    <div class="topbar-right">
+      <span class="user-chip" id="userChip">—</span>
+      <button class="tbtn primary" onclick="openAddModal()">+ AGREGAR UNIDAD</button>
+      <button class="tbtn" onclick="doLogout()">SALIR</button>
+    </div>
+  </div>
+
+  <div class="main">
+    <div class="grid-wrap">
+      <div class="grid" id="grid"></div>
+    </div>
+    <div class="map-panel">
+      <div class="map-head">
+        <span>◈ MAPA TÁCTICO</span>
+        <button class="tbtn" style="padding:4px 8px" onclick="fitAll()">AJUSTAR</button>
+      </div>
+      <div id="map"></div>
+      <div class="map-foot" id="unitList"></div>
+    </div>
+  </div>
+
+  <!-- Modal agregar unidad -->
+  <div class="modal-bg" id="addModal">
+    <div class="modal">
+      <h3>▶ AGREGAR UNIDAD</h3>
+      <label>NOMBRE DE LA UNIDAD</label>
+      <input type="text" id="unitName" class="lower" placeholder="Ej: Dron Perímetro Norte" maxlength="40">
+      <label>ROOM ID (6 caracteres)</label>
+      <input type="text" id="unitRoom" placeholder="XXXXXX" maxlength="6">
+      <div class="hint">El Room ID conecta esta central con el dispositivo en campo. Generá uno nuevo o usá uno existente.</div>
+      <button class="tbtn" style="width:100%;margin-top:10px;padding:9px" onclick="genRoom()">⟳ GENERAR ROOM ID</button>
+      <div class="link-box" id="droneLink" style="display:none"></div>
+      <div class="modal-actions">
+        <button class="tbtn" onclick="closeAddModal()">CANCELAR</button>
+        <button class="tbtn primary" onclick="confirmAdd()">AGREGAR</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Firebase -->
+  <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
+  <script src="firebase-config.js"></script>
+  <script src="auth.js"></script>
+  <!-- Leaflet -->
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+  <script>
+  // ============================================================
+  // CENTINELA — Central de Monitoreo
+  // ============================================================
+  const ICE_SERVERS = [
+    { urls: 'stun:stun.l.google.com:19302' },
+    { urls: 'stun:stun1.l.google.com:19302' }
+  ];
+  const COLORS = ['#00ff41','#00c8ff','#ffaa00','#ff44aa','#aa66ff','#ffffff','#ff5533','#44ffcc'];
+
+  let db, uid = null, demo = false;
+  let map, units = {};       // roomId -> UnitView
+  let colorIdx = 0;
+
+  // ── Arranque con guard de sesión ──
+  let started = false;
+  CENTINELA.guard((user, isDemo) => {
+    if (started) return;   // onAuthStateChanged puede disparar más de una vez
+    started = true;
+    db = CENTINELA.db;
+    demo = isDemo;
+    uid = user ? user.uid : null;
+    document.getElementById('userChip').innerHTML = isDemo
+      ? '<span class="badge">MODO DEMO</span>'
+      : (user.email || 'OPERADOR');
+    initMap();
+    loadUnits();
+  });
+
+  // ── Mapa global ──
+  function initMap() {
+    map = L.map('map', { zoomControl: true, attributionControl: false });
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19 }).addTo(map);
+    map.setView([-34.6, -58.4], 12);
+  }
+
+  function fitAll() {
+    const pts = [];
+    Object.values(units).forEach(u => { if (u.lastPos) pts.push([u.lastPos.lat, u.lastPos.lng]); });
+    if (pts.length) map.fitBounds(pts, { padding: [40, 40], maxZoom: 16 });
+  }
+
+  // ── Persistencia de unidades ──
+  function unitsRef() { return db.ref('users/' + uid + '/units'); }
+
+  function loadUnits() {
+    if (demo) {
+      let saved = {};
+      try { saved = JSON.parse(localStorage.getItem('centinela_units') || '{}'); } catch (e) {}
+      Object.entries(saved).forEach(([room, data]) => addUnitView(room, data.name));
+      renderEmpty();
+    } else {
+      unitsRef().on('child_added', (snap) => {
+        const d = snap.val();
+        addUnitView(snap.key, d.name);
+        renderEmpty();
+      });
+      unitsRef().on('child_removed', (snap) => {
+        removeUnitView(snap.key);
+        renderEmpty();
+      });
+      // chequear vacío tras primera carga
+      unitsRef().once('value', renderEmpty);
+    }
+  }
+
+  function saveUnitLocal(room, name) {
+    let saved = {};
+    try { saved = JSON.parse(localStorage.getItem('centinela_units') || '{}'); } catch (e) {}
+    saved[room] = { name };
+    localStorage.setItem('centinela_units', JSON.stringify(saved));
+  }
+  function deleteUnitLocal(room) {
+    let saved = {};
+    try { saved = JSON.parse(localStorage.getItem('centinela_units') || '{}'); } catch (e) {}
+    delete saved[room];
+    localStorage.setItem('centinela_units', JSON.stringify(saved));
+  }
+
+  function renderEmpty() {
+    const grid = document.getElementById('grid');
+    if (Object.keys(units).length === 0) {
+      if (!document.getElementById('emptyState')) {
+        const d = document.createElement('div');
+        d.className = 'empty';
+        d.id = 'emptyState';
+        d.innerHTML = '<h2>SIN UNIDADES</h2><p>Agregá tu primera unidad de vigilancia.<br>Cada unidad es un dispositivo (celular, cámara o drone)<br>transmitiendo video + GPS a esta central.</p>';
+        grid.appendChild(d);
+      }
+    } else {
+      const e = document.getElementById('emptyState');
+      if (e) e.remove();
+    }
+  }
+
+  // ============================================================
+  // UnitView — una unidad = una conexión WebRTC (answerer) + mapa
+  // ============================================================
+  class UnitView {
+    constructor(room, name) {
+      this.room = room;
+      this.name = name || room;
+      this.color = COLORS[colorIdx++ % COLORS.length];
+      this.pc = null;
+      this.stream = null;
+      this.live = false;
+      this.lastPos = null;
+      this.track = [];
+      this.marker = null;
+      this.line = null;
+      this.recorder = null;
+      this.recChunks = [];
+      this.recStart = null;
+      this.recTimer = null;
+      this.buildDOM();
+      this.connect();
+      this.listenData();
+    }
+
+    buildDOM() {
+      const t = document.createElement('div');
+      t.className = 'tile';
+      t.id = 'tile-' + this.room;
+      t.innerHTML = `
+        <div class="tile-head">
+          <span class="tile-name">${escapeHtml(this.name)}</span>
+          <span class="tile-live"><span class="dot" id="dot-${this.room}"></span><span id="livetxt-${this.room}">OFFLINE</span></span>
+        </div>
+        <video id="vid-${this.room}" autoplay playsinline muted></video>
+        <div class="tile-offline" id="off-${this.room}">
+          <div class="mini-spin"></div>
+          <span>ESPERANDO SEÑAL · ${this.room}</span>
+        </div>
+        <div class="rec-time" id="rect-${this.room}">● REC 00:00</div>
+        <div class="tile-actions">
+          <button class="act" id="rec-${this.room}" title="Grabar" onclick="units['${this.room}'].toggleRec()">●</button>
+          <button class="act" title="Pantalla completa" onclick="units['${this.room}'].fullscreen()">⛶</button>
+          <button class="act" title="Link para el dispositivo" onclick="units['${this.room}'].copyLink()">🔗</button>
+          <button class="act" title="Quitar unidad" onclick="removeUnit('${this.room}')">✕</button>
+        </div>
+        <div class="tile-stats">
+          <span><b>VEL</b> <span id="vel-${this.room}">--</span></span>
+          <span><b>BAT</b> <span id="bat-${this.room}">--</span></span>
+          <span><b>GPS</b> <span id="acc-${this.room}">--</span></span>
+        </div>`;
+      document.getElementById('grid').appendChild(t);
+
+      // marcador en mapa
+      const icon = L.divIcon({
+        className: '',
+        html: `<div style="width:14px;height:14px;background:${this.color};border-radius:50%;box-shadow:0 0 10px ${this.color};border:2px solid #000;"></div>`,
+        iconSize: [14, 14], iconAnchor: [7, 7]
+      });
+      this.marker = L.marker([0, 0], { icon, opacity: 0 }).addTo(map);
+      this.marker.bindTooltip(this.name, { permanent: false, direction: 'top' });
+      this.line = L.polyline([], { color: this.color, weight: 2, opacity: 0.6 }).addTo(map);
+      renderUnitList();
+    }
+
+    setLive(on) {
+      this.live = on;
+      document.getElementById('dot-' + this.room).className = 'dot' + (on ? ' on' : '');
+      document.getElementById('livetxt-' + this.room).textContent = on ? 'EN VIVO' : 'OFFLINE';
+      document.getElementById('tile-' + this.room).classList.toggle('live', on);
+      document.getElementById('off-' + this.room).style.display = on ? 'none' : 'flex';
+      renderUnitList();
+    }
+
+    async connect() {
+      if (this.pc) { try { this.pc.close(); } catch (e) {} }
+      // Soltar listeners de señalización previos para no acumularlos en cada reconexión
+      try { if (this._offerRef) this._offerRef.off('value', this._offerCb); } catch (e) {}
+      try { if (this._candRef) this._candRef.off('child_added', this._candCb); } catch (e) {}
+      this.pc = new RTCPeerConnection({ iceServers: ICE_SERVERS });
+
+      this.pc.ontrack = (e) => {
+        this.stream = e.streams[0];
+        const v = document.getElementById('vid-' + this.room);
+        if (v.srcObject !== this.stream) v.srcObject = this.stream;
+        this.setLive(true);
+      };
+
+      this.pc.onicecandidate = (e) => {
+        if (e.candidate) db.ref('rooms/' + this.room + '/answerCandidates').push(e.candidate.toJSON());
+      };
+
+      this.pc.onconnectionstatechange = () => {
+        const s = this.pc.connectionState;
+        if (s === 'disconnected' || s === 'failed') {
+          this.setLive(false);
+          setTimeout(() => this.connect(), 3000);
+        }
+      };
+
+      // Escuchar offer del dispositivo
+      this._offerRef = db.ref('rooms/' + this.room + '/offer');
+      this._offerCb = async (snap) => {
+        const offer = snap.val();
+        if (!offer || this.pc.currentRemoteDescription) return;
+        await this.pc.setRemoteDescription(new RTCSessionDescription(offer));
+        const answer = await this.pc.createAnswer();
+        await this.pc.setLocalDescription(answer);
+        await db.ref('rooms/' + this.room + '/answer').set({ type: answer.type, sdp: answer.sdp });
+      };
+      this._offerRef.on('value', this._offerCb);
+
+      this._candRef = db.ref('rooms/' + this.room + '/offerCandidates');
+      this._candCb = async (snap) => {
+        const d = snap.val();
+        if (d) { try { await this.pc.addIceCandidate(new RTCIceCandidate(d)); } catch (e) {} }
+      };
+      this._candRef.on('child_added', this._candCb);
+    }
+
+    listenData() {
+      this._gpsRef = db.ref('rooms/' + this.room + '/gps');
+      this._gpsCb = (snap) => {
+        const g = snap.val();
+        if (!g) return;
+        document.getElementById('vel-' + this.room).textContent =
+          (g.speed !== undefined ? g.speed.toFixed(0) : '0') + ' km/h';
+        document.getElementById('acc-' + this.room).textContent =
+          (g.acc !== undefined ? g.acc.toFixed(0) + 'm' : '--');
+        this.lastPos = g;
+        const ll = [g.lat, g.lng];
+        this.marker.setLatLng(ll).setOpacity(1);
+        this.track.push(ll);
+        this.line.setLatLngs(this.track);
+        renderUnitList();
+      };
+      this._gpsRef.on('value', this._gpsCb);
+
+      this._batRef = db.ref('rooms/' + this.room + '/battery');
+      this._batCb = (snap) => {
+        const b = snap.val();
+        if (b) document.getElementById('bat-' + this.room).textContent = b.pct + '%';
+      };
+      this._batRef.on('value', this._batCb);
+    }
+
+    // ── Grabación local ──
+    toggleRec() {
+      if (this.recorder && this.recorder.state === 'recording') { this.stopRec(); return; }
+      if (!this.stream) { alert('No hay video en vivo para grabar en esta unidad.'); return; }
+      this.recChunks = [];
+      let mime = 'video/webm;codecs=vp9';
+      if (!MediaRecorder.isTypeSupported(mime)) mime = 'video/webm;codecs=vp8';
+      if (!MediaRecorder.isTypeSupported(mime)) mime = 'video/webm';
+      try {
+        this.recorder = new MediaRecorder(this.stream, { mimeType: mime });
+      } catch (e) { alert('Grabación no soportada en este navegador.'); return; }
+      this.recorder.ondataavailable = (ev) => { if (ev.data.size) this.recChunks.push(ev.data); };
+      this.recorder.onstop = () => this.saveRec();
+      this.recorder.start(1000);
+      this.recStart = Date.now();
+      document.getElementById('rec-' + this.room).classList.add('rec-on');
+      const rt = document.getElementById('rect-' + this.room);
+      rt.style.display = 'block';
+      this.recTimer = setInterval(() => {
+        const s = Math.floor((Date.now() - this.recStart) / 1000);
+        const m = String(Math.floor(s / 60)).padStart(2, '0');
+        rt.textContent = '● REC ' + m + ':' + String(s % 60).padStart(2, '0');
+      }, 500);
+    }
+
+    stopRec() {
+      if (this.recorder && this.recorder.state === 'recording') this.recorder.stop();
+      clearInterval(this.recTimer);
+      document.getElementById('rec-' + this.room).classList.remove('rec-on');
+      document.getElementById('rect-' + this.room).style.display = 'none';
+    }
+
+    saveRec() {
+      const blob = new Blob(this.recChunks, { type: 'video/webm' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+      a.href = url;
+      a.download = 'CENTINELA_' + this.name.replace(/[^a-z0-9]/gi, '_') + '_' + stamp + '.webm';
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 10000);
+    }
+
+    fullscreen() {
+      const v = document.getElementById('vid-' + this.room);
+      if (v.requestFullscreen) v.requestFullscreen();
+      else if (v.webkitEnterFullscreen) v.webkitEnterFullscreen();
+    }
+
+    copyLink() {
+      const link = location.origin + location.pathname.replace(/central\.html$/, '') +
+        'drone.html?room=' + this.room + '&unit=' + encodeURIComponent(this.name);
+      navigator.clipboard.writeText(link).then(
+        () => alert('Link copiado:\n\n' + link + '\n\nAbrilo en el celular/dispositivo de campo.'),
+        () => prompt('Copiá este link para el dispositivo:', link)
+      );
+    }
+
+    destroy() {
+      if (this.recorder && this.recorder.state === 'recording') this.recorder.stop();
+      clearInterval(this.recTimer);
+      try { this._offerRef.off('value', this._offerCb); } catch (e) {}
+      try { this._candRef.off('child_added', this._candCb); } catch (e) {}
+      try { this._gpsRef.off('value', this._gpsCb); } catch (e) {}
+      try { this._batRef.off('value', this._batCb); } catch (e) {}
+      if (this.pc) try { this.pc.close(); } catch (e) {}
+      if (this.marker) map.removeLayer(this.marker);
+      if (this.line) map.removeLayer(this.line);
+      const t = document.getElementById('tile-' + this.room);
+      if (t) t.remove();
+    }
+  }
+
+  // ── Alta / baja de unidades ──
+  function addUnitView(room, name) {
+    if (units[room]) return;
+    units[room] = new UnitView(room, name);
+  }
+  function removeUnitView(room) {
+    if (units[room]) { units[room].destroy(); delete units[room]; renderUnitList(); }
+  }
+
+  function removeUnit(room) {
+    if (!confirm('¿Quitar esta unidad de la central?')) return;
+    if (demo) { deleteUnitLocal(room); removeUnitView(room); renderEmpty(); }
+    else { unitsRef().child(room).remove(); } // child_removed dispara la baja visual
+  }
+
+  function renderUnitList() {
+    const el = document.getElementById('unitList');
+    const rows = Object.values(units).map(u =>
+      `<div class="unit-row"><span class="sw" style="background:${u.color}"></span>` +
+      `<span class="nm">${escapeHtml(u.name)}</span>` +
+      `<span class="st">${u.live ? 'EN VIVO' : (u.lastPos ? 'GPS' : '—')}</span></div>`
+    ).join('');
+    el.innerHTML = rows || '<span style="color:#002208">Sin unidades</span>';
+  }
+
+  // ── Modal ──
+  function openAddModal() {
+    document.getElementById('unitName').value = '';
+    document.getElementById('unitRoom').value = '';
+    document.getElementById('droneLink').style.display = 'none';
+    document.getElementById('addModal').classList.add('show');
+    genRoom();
+  }
+  function closeAddModal() { document.getElementById('addModal').classList.remove('show'); }
+
+  function genRoom() {
+    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    let id = '';
+    for (let i = 0; i < 6; i++) id += chars[Math.floor(Math.random() * chars.length)];
+    document.getElementById('unitRoom').value = id;
+  }
+
+  function confirmAdd() {
+    const name = document.getElementById('unitName').value.trim() || 'Unidad';
+    const room = document.getElementById('unitRoom').value.trim().toUpperCase();
+    if (!/^[A-Z0-9]{6}$/.test(room)) { alert('El Room ID debe tener 6 caracteres (letras y números).'); return; }
+    if (units[room]) { alert('Esa unidad ya está en la central.'); return; }
+
+    if (demo) { saveUnitLocal(room, name); addUnitView(room, name); renderEmpty(); }
+    else { unitsRef().child(room).set({ name, createdAt: Date.now() }); } // child_added dispara el alta
+
+    // mostrar link del dispositivo
+    const link = location.origin + location.pathname.replace(/central\.html$/, '') +
+      'drone.html?room=' + room + '&unit=' + encodeURIComponent(name);
+    const box = document.getElementById('droneLink');
+    box.style.display = 'block';
+    box.innerHTML = '📱 LINK PARA EL DISPOSITIVO DE CAMPO:<br>' + escapeHtml(link);
+    setTimeout(closeAddModal, 2600);
+  }
+
+  function doLogout() { CENTINELA.logout().then(() => location.href = 'login.html'); }
+
+  function escapeHtml(s) {
+    return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  }
+
+  // cerrar modal con click en fondo
+  document.getElementById('addModal').addEventListener('click', (e) => {
+    if (e.target.id === 'addModal') closeAddModal();
+  });
+  </script>
+</body>
+</html>

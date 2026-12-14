@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
-  <title>FPV DRONE — Módulo Drone</title>
+  <title>CENTINELA — Unidad de Campo</title>
   <style>
     * { margin: 0; padding: 0; box-sizing: border-box; }
     body {
@@ -210,10 +210,10 @@
 <body>
 
 <div id="startScreen">
-  <div class="start-logo">📡 FPV DRONE</div>
-  <div class="start-sub">MÓDULO DE VUELO</div>
+  <div class="start-logo">📡 CENTINELA</div>
+  <div class="start-sub" id="startUnitLabel">UNIDAD DE CAMPO</div>
   <div class="start-room" id="startRoomLabel">ROOM: ------</div>
-  <button id="btnStartMain" onclick="initFlight()">▶ INICIAR VUELO</button>
+  <button id="btnStartMain" onclick="initFlight()">▶ INICIAR TRANSMISIÓN</button>
 </div>
 
 <video id="videoPreview" autoplay muted playsinline></video>
@@ -222,7 +222,7 @@
 <div class="center-circle"></div>
 
 <div class="hud-top">
-  <div class="hud-title">📡 FPV DRONE — EN VUELO</div>
+  <div class="hud-title" id="hudTitle">📡 CENTINELA — TRANSMITIENDO</div>
   <div class="hud-room" id="hudRoom">ROOM: ------</div>
 </div>
 
@@ -267,9 +267,15 @@
 <script>
   const params = new URLSearchParams(location.search);
   const ROOM_ID = params.get('room') || 'TEST01';
+  const UNIT_NAME = params.get('unit') || '';
 
   document.getElementById('startRoomLabel').textContent = 'ROOM: ' + ROOM_ID;
   document.getElementById('hudRoom').textContent = 'ROOM: ' + ROOM_ID;
+  if (UNIT_NAME) {
+    document.getElementById('startUnitLabel').textContent = UNIT_NAME.toUpperCase();
+    document.getElementById('hudTitle').textContent = '📡 ' + UNIT_NAME.toUpperCase();
+    document.title = 'CENTINELA — ' + UNIT_NAME;
+  }
 
   // Firebase init
   firebase.initializeApp(FIREBASE_CONFIG);
