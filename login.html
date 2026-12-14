@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>CENTINELA — Acceso</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      background: #000;
+      color: #00ff41;
+      font-family: 'Courier New', monospace;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+    .brand {
+      text-align: center;
+      margin-bottom: 30px;
+    }
+    .brand h1 {
+      font-size: 2.2rem;
+      letter-spacing: 10px;
+      text-shadow: 0 0 20px #00ff41;
+    }
+    .brand p {
+      font-size: 0.7rem;
+      letter-spacing: 4px;
+      color: #00aa28;
+      margin-top: 6px;
+    }
+    .card {
+      border: 2px solid #00ff41;
+      box-shadow: 0 0 30px rgba(0,255,65,0.25), inset 0 0 30px rgba(0,255,65,0.04);
+      padding: 30px;
+      width: 100%;
+      max-width: 380px;
+    }
+    .tabs {
+      display: flex;
+      margin-bottom: 24px;
+      border-bottom: 1px solid #003308;
+    }
+    .tab {
+      flex: 1;
+      padding: 10px;
+      text-align: center;
+      font-size: 0.8rem;
+      letter-spacing: 2px;
+      color: #005510;
+      cursor: pointer;
+      border-bottom: 2px solid transparent;
+    }
+    .tab.active {
+      color: #00ff41;
+      border-bottom-color: #00ff41;
+      text-shadow: 0 0 8px #00ff41;
+    }
+    label {
+      display: block;
+      font-size: 0.6rem;
+      letter-spacing: 2px;
+      color: #005510;
+      margin-bottom: 6px;
+      margin-top: 16px;
+    }
+    input {
+      width: 100%;
+      padding: 12px;
+      background: #000;
+      border: 1px solid #00aa28;
+      color: #00ff41;
+      font-family: 'Courier New', monospace;
+      font-size: 0.9rem;
+      outline: none;
+    }
+    input:focus { border-color: #00ff41; box-shadow: 0 0 10px rgba(0,255,65,0.3); }
+    .btn {
+      width: 100%;
+      margin-top: 24px;
+      padding: 14px;
+      font-family: 'Courier New', monospace;
+      font-size: 0.9rem;
+      letter-spacing: 3px;
+      border: 2px solid #00ff41;
+      background: rgba(0,255,65,0.1);
+      color: #00ff41;
+      cursor: pointer;
+      text-shadow: 0 0 8px #00ff41;
+      transition: all 0.2s;
+    }
+    .btn:hover { background: #00ff41; color: #000; box-shadow: 0 0 20px #00ff41; }
+    .btn:disabled { opacity: 0.4; cursor: default; }
+    .msg {
+      margin-top: 16px;
+      font-size: 0.7rem;
+      letter-spacing: 1px;
+      text-align: center;
+      min-height: 32px;
+      line-height: 1.4;
+    }
+    .msg.error { color: #ff6633; }
+    .msg.ok { color: #00ff41; }
+    .demo {
+      margin-top: 20px;
+      text-align: center;
+    }
+    .demo a {
+      color: #005510;
+      font-size: 0.7rem;
+      letter-spacing: 2px;
+      text-decoration: none;
+      border-bottom: 1px dotted #005510;
+      cursor: pointer;
+    }
+    .demo a:hover { color: #00aa28; border-color: #00aa28; }
+    .footer {
+      margin-top: 30px;
+      font-size: 0.6rem;
+      color: #002208;
+      letter-spacing: 2px;
+    }
+  </style>
+</head>
+<body>
+  <div class="brand">
+    <h1>CENTINELA</h1>
+    <p>VIGILANCIA AÉREA EN TIEMPO REAL</p>
+  </div>
+
+  <div class="card">
+    <div class="tabs">
+      <div class="tab active" id="tabLogin" onclick="switchTab('login')">INGRESAR</div>
+      <div class="tab" id="tabRegister" onclick="switchTab('register')">CREAR CUENTA</div>
+    </div>
+
+    <label>EMAIL</label>
+    <input type="email" id="email" placeholder="operador@empresa.com" autocomplete="email">
+
+    <label>CONTRASEÑA</label>
+    <input type="password" id="password" placeholder="••••••••" autocomplete="current-password">
+
+    <button class="btn" id="submitBtn" onclick="submitForm()">▶ INGRESAR</button>
+
+    <div class="msg" id="msg"></div>
+
+    <div class="demo">
+      <a onclick="enterDemo()">↳ Entrar en modo DEMO (sin cuenta)</a>
+    </div>
+  </div>
+
+  <div class="footer">CENTINELA SYSTEM v2.0 — © VIGILANCIA AÉREA</div>
+
+  <!-- Firebase -->
+  <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
+  <script src="firebase-config.js"></script>
+  <script src="auth.js"></script>
+
+  <script>
+    let mode = 'login';
+
+    // Si ya hay sesión activa, saltar directo a la central
+    CENTINELA.onReady((user) => {
+      if (user) location.href = 'central.html';
+    });
+
+    function switchTab(m) {
+      mode = m;
+      document.getElementById('tabLogin').classList.toggle('active', m === 'login');
+      document.getElementById('tabRegister').classList.toggle('active', m === 'register');
+      document.getElementById('submitBtn').textContent = m === 'login' ? '▶ INGRESAR' : '▶ CREAR CUENTA';
+      document.getElementById('password').setAttribute('autocomplete', m === 'login' ? 'current-password' : 'new-password');
+      setMsg('', '');
+    }
+
+    function setMsg(text, cls) {
+      const el = document.getElementById('msg');
+      el.textContent = text;
+      el.className = 'msg' + (cls ? ' ' + cls : '');
+    }
+
+    async function submitForm() {
+      const email = document.getElementById('email').value.trim();
+      const password = document.getElementById('password').value;
+      if (!email || !password) { setMsg('Completá email y contraseña.', 'error'); return; }
+
+      const btn = document.getElementById('submitBtn');
+      btn.disabled = true;
+      setMsg('Procesando...', '');
+
+      try {
+        if (mode === 'login') {
+          await CENTINELA.login(email, password);
+        } else {
+          await CENTINELA.register(email, password);
+        }
+        setMsg('Acceso concedido. Redirigiendo...', 'ok');
+        location.href = 'central.html';
+      } catch (err) {
+        setMsg(CENTINELA.errorText(err), 'error');
+        btn.disabled = false;
+      }
+    }
+
+    function enterDemo() {
+      CENTINELA.enterDemo();
+      location.href = 'central.html';
+    }
+
+    // Enter envía el formulario
+    document.getElementById('password').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') submitForm();
+    });
+  </script>
+</body>
+</html>
