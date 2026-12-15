@@ -118,6 +118,23 @@
       text-overflow: ellipsis;
       max-width: 60%;
     }
+    .tile-head-right {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .conn-btn {
+      font-family: 'Courier New', monospace;
+      font-size: 0.55rem;
+      letter-spacing: 1px;
+      border: 1px solid var(--neon);
+      background: rgba(0,255,65,0.12);
+      color: var(--neon);
+      padding: 4px 8px;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .conn-btn:hover { background: var(--neon); color: #000; }
     .tile-live {
       display: flex;
       align-items: center;
@@ -318,6 +335,24 @@
     </div>
   </div>
 
+  <!-- Modal conectar dispositivo -->
+  <div class="modal-bg" id="connModal">
+    <div class="modal">
+      <h3>📱 CONECTAR DISPOSITIVO</h3>
+      <div class="hint" style="margin-top:0">Unidad: <b id="connName" style="color:var(--neon)"></b></div>
+      <div style="text-align:center;margin:18px 0">
+        <div id="qrcode" style="display:inline-block;background:#fff;padding:10px;border:2px solid var(--neon)"></div>
+        <div class="hint" style="margin-top:10px">Escaneá este código con la cámara del celular/dispositivo de campo.</div>
+      </div>
+      <label>O ABRÍ ESTE LINK EN EL DISPOSITIVO</label>
+      <div class="link-box" id="connLink" style="display:block"></div>
+      <div class="modal-actions">
+        <button class="tbtn" onclick="copyConnLink()">⧉ COPIAR LINK</button>
+        <button class="tbtn primary" onclick="closeConnModal()">LISTO</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Firebase -->
   <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-auth-compat.js"></script>
@@ -326,6 +361,8 @@
   <script src="auth.js"></script>
   <!-- Leaflet -->
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <!-- QR -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 
   <script>
   // ============================================================
@@ -453,7 +490,10 @@
       t.innerHTML = `
         <div class="tile-head">
           <span class="tile-name">${escapeHtml(this.name)}</span>
-          <span class="tile-live"><span class="dot" id="dot-${this.room}"></span><span id="livetxt-${this.room}">OFFLINE</span></span>
+          <span class="tile-head-right">
+            <button class="conn-btn" onclick="units['${this.room}'].showConnect()">📱 CONECTAR</button>
+            <span class="tile-live"><span class="dot" id="dot-${this.room}"></span><span id="livetxt-${this.room}">OFFLINE</span></span>
+          </span>
         </div>
         <video id="vid-${this.room}" autoplay playsinline muted></video>
         <div class="tile-offline" id="off-${this.room}">
@@ -464,7 +504,7 @@
         <div class="tile-actions">
           <button class="act" id="rec-${this.room}" title="Grabar" onclick="units['${this.room}'].toggleRec()">●</button>
           <button class="act" title="Pantalla completa" onclick="units['${this.room}'].fullscreen()">⛶</button>
-          <button class="act" title="Link para el dispositivo" onclick="units['${this.room}'].copyLink()">🔗</button>
+          <button class="act" title="Conectar dispositivo" onclick="units['${this.room}'].showConnect()">🔗</button>
           <button class="act" title="Quitar unidad" onclick="removeUnit('${this.room}')">✕</button>
         </div>
         <div class="tile-stats">
@@ -616,13 +656,8 @@
       else if (v.webkitEnterFullscreen) v.webkitEnterFullscreen();
     }
 
-    copyLink() {
-      const link = location.origin + location.pathname.replace(/central\.html$/, '') +
-        'drone.html?room=' + this.room + '&unit=' + encodeURIComponent(this.name);
-      navigator.clipboard.writeText(link).then(
-        () => alert('Link copiado:\n\n' + link + '\n\nAbrilo en el celular/dispositivo de campo.'),
-        () => prompt('Copiá este link para el dispositivo:', link)
-      );
+    showConnect() {
+      openConnModal(this.room, this.name);
     }
 
     destroy() {
@@ -691,13 +726,38 @@
     if (demo) { saveUnitLocal(room, name); addUnitView(room, name); renderEmpty(); }
     else { unitsRef().child(room).set({ name, createdAt: Date.now() }); } // child_added dispara el alta
 
-    // mostrar link del dispositivo
-    const link = location.origin + location.pathname.replace(/central\.html$/, '') +
+    // cerrar el modal de alta y abrir directo el panel de conexión (link + QR)
+    closeAddModal();
+    openConnModal(room, name);
+  }
+
+  // ── Panel de conexión del dispositivo (link + QR) ──
+  function deviceLink(room, name) {
+    return location.origin + location.pathname.replace(/central\.html$/, '') +
       'drone.html?room=' + room + '&unit=' + encodeURIComponent(name);
-    const box = document.getElementById('droneLink');
-    box.style.display = 'block';
-    box.innerHTML = '📱 LINK PARA EL DISPOSITIVO DE CAMPO:<br>' + escapeHtml(link);
-    setTimeout(closeAddModal, 2600);
+  }
+
+  let _connLinkValue = '';
+  function openConnModal(room, name) {
+    const link = deviceLink(room, name);
+    _connLinkValue = link;
+    document.getElementById('connName').textContent = name;
+    document.getElementById('connLink').textContent = link;
+    const qrBox = document.getElementById('qrcode');
+    qrBox.innerHTML = '';
+    try {
+      new QRCode(qrBox, { text: link, width: 180, height: 180, correctLevel: QRCode.CorrectLevel.M });
+    } catch (e) {
+      qrBox.innerHTML = '<div style="color:#000;font-size:0.6rem;padding:20px">No se pudo generar el QR.<br>Usá el link de abajo.</div>';
+    }
+    document.getElementById('connModal').classList.add('show');
+  }
+  function closeConnModal() { document.getElementById('connModal').classList.remove('show'); }
+  function copyConnLink() {
+    navigator.clipboard.writeText(_connLinkValue).then(
+      () => alert('Link copiado. Pegalo en el navegador del dispositivo de campo.'),
+      () => prompt('Copiá este link para el dispositivo:', _connLinkValue)
+    );
   }
 
   function doLogout() { CENTINELA.logout().then(() => location.href = 'login.html'); }
@@ -706,9 +766,12 @@
     return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   }
 
-  // cerrar modal con click en fondo
+  // cerrar modales con click en fondo
   document.getElementById('addModal').addEventListener('click', (e) => {
     if (e.target.id === 'addModal') closeAddModal();
+  });
+  document.getElementById('connModal').addEventListener('click', (e) => {
+    if (e.target.id === 'connModal') closeConnModal();
   });
   </script>
 </body>
